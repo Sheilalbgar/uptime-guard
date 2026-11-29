@@ -1,6 +1,6 @@
 # Uptime Guard · ¿Qué discos van a fallar en los próximos 30 días?
 
-Modelo de Machine Learning que estima, para cada disco duro de un centro de datos, la probabilidad de que falle en los próximos 30 días, y la convierte en un semáforo de acción: **🔴 sustituir · 🟠 vigilar · 🟢 OK**.
+Modelo de Machine Learning que asigna a cada disco duro de un centro de datos una puntuación de riesgo de fallo en los próximos 30 días y la convierte en un semáforo de acción: **🔴 sustituir · 🟠 vigilar · 🟢 OK**.
 
 ![App de Streamlit: semáforo con el CSV de ejemplo](docs/img/app_csv.png)
 
@@ -10,15 +10,16 @@ Modelo de Machine Learning que estima, para cada disco duro de un centro de dato
 |---|---|---|---|
 | Fallos detectados (recall, umbral vigilar) | 66 % | **71 %** (IC 95 %: 67-74 %) | **76 %** |
 | Alarmas de sustituir que son fallos reales (precisión) | 57 % | **86 %** (IC 95 %: 82-90 %) | **86 %** |
+| Fallos detectados (recall, umbral sustituir) | — | **55 %** (IC 95 %: 51-59 %) | — |
 | PR-AUC | — | **0,725** | 0,763 |
 
-\* Avisar si el disco tiene algún sector dañado (SMART 5, 197 o 198 mayor que 0), medido en train.
+\* Avisar si el disco tiene algún sector dañado (SMART 5, 197 o 198 mayor que 0), medido en train. Abril se evalúa sobre 4.402 filas (467 fallos). El 55 % es el que se usa en el cálculo del ahorro: solo se cambian los discos en rojo.
 
 Con costes supuestos de 5.000 € por fallo sorpresa, 300 € por cambio planificado y 50 € por verificar una falsa alarma, el ahorro neto es de unos 1.800 € al mes por cada 1.000 discos: en una flota como la de Backblaze (340.000 discos), unos 7,4 M€ al año. Compensa a partir de unos 1.300 € por fallo sorpresa.
 
 ## Objetivo
 
-Que el equipo de operaciones sepa qué discos tienen una probabilidad alta de fallar pronto, para cambiarlos antes de que provoquen una avería.
+Que el equipo de operaciones sepa qué discos tienen un riesgo alto de fallar pronto, para cambiarlos antes de que provoquen una avería.
 
 - **Variable objetivo:** `falla_30d` (1 = el disco falla en los próximos 30 días, 0 = no falla).
 - **Tipo de problema:** clasificación binaria con clases desbalanceadas (11 % de fallos en la muestra).
@@ -29,7 +30,7 @@ Que el equipo de operaciones sepa qué discos tienen una probabilidad alta de fa
 - **Fuente:** [Backblaze Drive Stats](https://www.backblaze.com/cloud-storage/resources/hard-drive-test-data). Estado diario (atributos SMART) de unos 340.000 discos de los centros de datos de Backblaze.
 - **Periodo:** 9 fechas de referencia semanales, del 1 de enero al 26 de febrero de 2026. Diciembre de 2025 solo se usa como historial, y la foto del 1 de abril de 2026 es la prueba final.
 - **Unión de fuentes:** foto del día + tabla de fallos (target) + lecturas del mismo disco de 7, 14 y 30 días antes, unidas por número de serie y fecha.
-- **Tamaño:** 25.993 filas × 123 columnas (2.764 filas que fallan, de 902 discos distintos). Prueba de abril: 4.411 discos.
+- **Tamaño:** 25.993 filas × 123 columnas (2.764 filas que fallan, de 902 discos distintos). Prueba de abril: 4.411 discos (4.402 tras la limpieza, con 467 fallos).
 - **Condiciones de uso:** Backblaze permite usar los datos citándolos como fuente; no se pueden vender los datos en sí.
 - **Datos sensibles:** ninguno. Solo hay números de serie y lecturas técnicas de discos, nada personal.
 
@@ -59,7 +60,7 @@ Las variables más importantes para el modelo son los **sectores pendientes** (S
 ## Limitaciones
 
 - **Fallos sin aviso previo:** el 89 % de los fallos no detectados (falsos negativos) no mostraba ninguna señal en los contadores de sectores antes de fallar. Son fallos repentinos que ningún modelo basado en estos datos puede anticipar; para ellos siguen siendo necesarios el RAID y las copias de seguridad.
-- **Muestra con más fallos que la realidad:** la muestra tiene un 11 % de fallos para que el modelo aprenda, pero en la flota real fallan unos 0,9 de cada 1.000 discos al mes. En producción habría más falsas alarmas por cada acierto. Por eso el ahorro neto se calcula con la proporción real.
+- **Muestra con más fallos que la realidad:** la muestra tiene un 11 % de fallos para que el modelo aprenda, pero en la flota real fallan unos 0,9 de cada 1.000 discos al mes. En producción habría más falsas alarmas por cada acierto. Por eso el ahorro neto se calcula con la proporción real, y las salidas del modelo son una puntuación de riesgo (ordenan bien los discos), no una probabilidad real calibrada.
 - **Costes supuestos:** 5.000 € por fallo sorpresa, 300 € por cambio planificado y 50 € por verificar una falsa alarma. Los umbrales están en `models/config_modelo.json` para ajustarlos a los costes de cada empresa.
 - **Periodo corto:** enero-febrero de 2026 para entrenar y abril para la prueba final. El rendimiento cambia por fabricante: mejor en HGST (91 % de recall), peor en Toshiba (62 %).
 
@@ -88,6 +89,7 @@ pip install -r requirements.txt
   streamlit run app_streamlit/app.py
   ```
   Tiene dos pestañas: subir un CSV con varios discos (o usar el de ejemplo) y revisar un disco con un formulario.
+  Vídeo de la demo (1 minuto): [docs/demo_app.mp4](docs/demo_app.mp4)
 
 ## Estructura
 
@@ -113,7 +115,7 @@ uptime-guard/
 
 ## In short (English)
 
-Uptime Guard predicts which hard drives in a data center will fail within the next 30 days, using Backblaze Drive Stats (SMART data, Q1 2026). A Random Forest, validated with disk-grouped cross-validation, catches 71 % of failures at the "watch" threshold on the test set (76 % on an unseen month, April 2026), and 86 % of its "replace" alerts are real failures in both. A Streamlit app turns the probabilities into a traffic light for the operations team.
+Uptime Guard predicts which hard drives in a data center will fail within the next 30 days, using Backblaze Drive Stats (SMART data, Q1 2026). A Random Forest, validated with disk-grouped cross-validation, catches 71 % of failures at the "watch" threshold on the test set (76 % on an unseen month, April 2026), and 86 % of its "replace" alerts are real failures in both. A Streamlit app turns the risk scores into a traffic light for the operations team.
 
 ---
 

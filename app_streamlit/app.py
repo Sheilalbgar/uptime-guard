@@ -16,10 +16,10 @@ with open("app_streamlit/valores_tipicos.json") as f:
 columnas = config["features_num"] + config["features_cat"]
 
 
-def semaforo(probabilidad):
-    if probabilidad >= config["umbral_sustituir"]:
+def semaforo(riesgo):
+    if riesgo >= config["umbral_sustituir"]:
         return "🔴 Sustituir"
-    if probabilidad >= config["umbral_vigilar"]:
+    if riesgo >= config["umbral_vigilar"]:
         return "🟠 Vigilar"
     return "🟢 OK"
 
@@ -35,14 +35,14 @@ with pestana_csv:
         archivo = "app_streamlit/ejemplo_discos.csv"
     if archivo is not None:
         discos = pd.read_csv(archivo)
-        discos["probabilidad"] = modelo.predict_proba(discos[columnas])[:, 1]
-        discos["decision"] = discos["probabilidad"].apply(semaforo)
+        discos["riesgo"] = modelo.predict_proba(discos[columnas])[:, 1]
+        discos["decision"] = discos["riesgo"].apply(semaforo)
         col1, col2, col3 = st.columns(3)
         col1.metric("🔴 Sustituir", (discos["decision"] == "🔴 Sustituir").sum())
         col2.metric("🟠 Vigilar", (discos["decision"] == "🟠 Vigilar").sum())
         col3.metric("🟢 OK", (discos["decision"] == "🟢 OK").sum())
-        st.dataframe(discos[["serial_number", "fabricante", "decision", "probabilidad"]]
-                     .sort_values("probabilidad", ascending = False), hide_index = True)
+        st.dataframe(discos[["serial_number", "fabricante", "decision", "riesgo"]]
+                     .sort_values("riesgo", ascending = False), hide_index = True)
 
 # 3. Un disco: formulario con lo más importante; el resto toma valores típicos
 with pestana_disco:
@@ -59,6 +59,7 @@ with pestana_disco:
         disco.update({"fabricante": fabricante, "datacenter": datacenter, "capacidad_tb": capacidad,
                       "smart_9_raw": anios * 365 * 24, "smart_5_raw": reasignados, "smart_197_raw": pendientes,
                       "delta7_197": max(pendientes - pendientes_7, 0), "disco_nuevo": 0})
-        probabilidad = modelo.predict_proba(pd.DataFrame([disco])[columnas])[0, 1]
-        st.header(semaforo(probabilidad))
-        st.metric("Probabilidad de fallo en 30 días", str(round(probabilidad * 100)) + " %")
+        riesgo = modelo.predict_proba(pd.DataFrame([disco])[columnas])[0, 1]
+        st.header(semaforo(riesgo))
+        st.metric("Puntuación de riesgo (fallo en 30 días)", str(round(riesgo * 100)) + " %")
+        st.caption("Puntuación de 0 a 100 para ordenar los discos por riesgo; no es una probabilidad real calibrada.")

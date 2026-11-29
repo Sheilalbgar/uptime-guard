@@ -12,7 +12,7 @@ La pregunta del proyecto es sencilla: **¿qué discos van a fallar en los próxi
 
 - **Variable objetivo:** `falla_30d` (1 = el disco falla en los próximos 30 días; 0 = no).
 - **Tipo de problema:** clasificación binaria con clases desbalanceadas.
-- **Resultado que entrego:** una probabilidad de fallo por disco y un semáforo de acción: 🔴 sustituir, 🟠 vigilar y 🟢 OK.
+- **Resultado que entrego:** una puntuación de riesgo de fallo por disco (de 0 a 1) y un semáforo de acción: 🔴 sustituir, 🟠 vigilar y 🟢 OK.
 
 ## 2. Elección de la métrica
 
@@ -34,7 +34,7 @@ Para cada fecha uno tres fuentes por número de serie y fecha:
 2. **La tabla de fallos del trimestre**, de la que sale el target: si el disco falla en los 30 días siguientes, vale 1.
 3. **Las lecturas del mismo disco 7, 14 y 30 días antes**, para medir si empeora. Diciembre de 2025 aporta este historial para las primeras fechas.
 
-Me quedo con todos los discos que fallan en los 30 días siguientes y con una muestra al azar de sanos (semilla 42), hasta llegar a **25.993 filas y 123 columnas**: 2.764 filas que fallan, de 902 discos distintos. Aparte guardo la foto del **1 de abril de 2026** (4.411 discos, ninguno de la muestra de enero y febrero) como prueba final.
+Me quedo con todos los discos que fallan en los 30 días siguientes y con una muestra al azar de sanos (semilla 42), hasta llegar a **25.993 filas y 123 columnas**: 2.764 filas que fallan, de 902 discos distintos. Aparte guardo la foto del **1 de abril de 2026** (4.411 discos, ninguno de la muestra de enero y febrero; 4.402 tras la limpieza, con 467 fallos) como prueba final.
 
 Los datos no contienen información personal: solo números de serie y lecturas técnicas de los discos. Backblaze permite usarlos citando la fuente.
 
@@ -122,9 +122,10 @@ Después evalué **una sola vez en test** (5.163 filas de discos que el modelo n
 |---|---|---|---|
 | Fallos detectados, umbral vigilar | 66 % | **71 %** (IC 95 %: 67-74 %) | **76 %** |
 | Alarmas reales, umbral sustituir | 57 % | **86 %** (IC 95 %: 82-90 %) | **86 %** |
+| Fallos detectados, umbral sustituir | — | **55 %** (IC 95 %: 51-59 %) | — |
 | PR-AUC | — | 0,725 | 0,763 |
 
-La PR-AUC en test coincide con la de validación cruzada, así que la validación agrupada estimaba bien. Los intervalos son de bootstrap (1.000 remuestreos), e incluso en su peor extremo el modelo supera a la regla del técnico. En abril, un mes posterior con discos nuevos, el resultado es igual o mejor: **el modelo generaliza al futuro**.
+Cada cifra corresponde a un umbral: el 71 % es el recall de vigilar, el 86 % la precisión de sustituir y el 55 % el recall de sustituir, que es el que uso en el cálculo del ahorro porque solo se cambian los discos en rojo. Los resultados de abril se calculan sobre las 4.402 filas tras la limpieza. La PR-AUC en test coincide con la de validación cruzada, así que la validación agrupada estimaba bien. Los intervalos son de bootstrap (1.000 remuestreos), e incluso en su peor extremo el modelo supera a la regla del técnico. En abril, un mes posterior con discos nuevos, el resultado es igual o mejor: **el modelo generaliza al futuro**.
 
 **¿En qué se fija?** Según la permutation importance en test, las variables más importantes son los sectores pendientes (SMART 197), el aumento de los sectores reasignados en los últimos 30 días y su valor actual (SMART 5). Tiene sentido físico: la superficie del disco se va dañando antes del fallo. Que una variable sea importante no la convierte en causa.
 
@@ -139,7 +140,7 @@ Con costes supuestos (5.000 € por fallo sorpresa, 300 € por cambio planifica
 | Paso | En un mes | Dinero |
 |---|---|---|
 | Discos que van a fallar | unos **306** | — |
-| Fallos que el modelo anticipa (55 %) | unos **168** | — |
+| Fallos que el modelo anticipa (55 %, recall con el umbral de sustituir) | unos **168** | — |
 | Coste evitado: cada uno se cambia por 300 € en vez de costar 5.000 € | 168 × 4.700 € | **+ 789.000 €** |
 | Falsas alarmas: discos sanos que se verifican sin necesidad | unos **3.370** | 3.370 × 50 € = **− 169.000 €** |
 | **Ahorro neto** | | **≈ 620.000 € al mes · 7,4 M€ al año** |
@@ -166,7 +167,7 @@ La **app de Streamlit** acerca el modelo a un usuario no técnico. Se sube un CS
 **Limitaciones**
 
 - Los fallos repentinos, sin señal previa, no se pueden predecir con datos SMART.
-- La muestra tiene un 11 % de fallos y la flota real un 0,09 %. En producción habría más falsas alarmas por cada acierto; por eso el ahorro neto se calcula con la proporción real.
+- La muestra tiene un 11 % de fallos y la flota real un 0,09 %. En producción habría más falsas alarmas por cada acierto; por eso el ahorro neto se calcula con la proporción real. Por el mismo motivo, las salidas del modelo son una puntuación de riesgo que ordena bien los discos, no una probabilidad real de fallo en la flota.
 - Los costes usados para calcular el ahorro son supuestos, no datos de Backblaze.
 - El periodo es corto (enero y febrero para entrenar, abril para la prueba final), y el rendimiento cambia según el fabricante.
 - La lista de variables asimétricas y el conjunto reducido se eligieron con todo train y no dentro de cada pliegue. El efecto es mínimo, pero lo dejo anotado.
@@ -175,7 +176,7 @@ La **app de Streamlit** acerca el modelo a un usuario no técnico. Se sube un CS
 
 - Probar en mayo y junio de 2026 para seguir el rendimiento mes a mes.
 - Añadir variables de temperatura y carga de trabajo, si el centro de datos las tiene.
-- Calibrar las probabilidades con la proporción real de fallos.
+- Calibrar las puntuaciones con la proporción real de fallos para convertirlas en probabilidades reales.
 - Ajustar los umbrales con los costes reales de la empresa y reentrenar cada trimestre con los datos nuevos que publica Backblaze.
 
 ## 9. Referencias
