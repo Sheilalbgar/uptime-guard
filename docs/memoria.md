@@ -2,8 +2,6 @@
 
 **Predicción de fallos de discos duros a 30 días en un centro de datos**
 
-Sheila Albarrán García · Proyecto de Machine Learning · noviembre de 2026
-
 ---
 
 ## 1. El problema
@@ -42,13 +40,13 @@ Los datos no contienen información personal: solo números de serie y lecturas 
 
 ## 4. Preparación y análisis exploratorio
 
-**Lo primero fue separar train y test, antes de mirar nada.** Un mismo disco puede aparecer en varias fechas, así que reparto discos y no filas: el 80 % a train y el 20 % a test, con la misma proporción de discos que fallan. Ningún disco está en los dos conjuntos.
+**Lo primero fue separar train y test, antes de mirar nada.** Cada fila es un disco en una fecha, y un mismo disco puede aparecer en varias (23.381 discos distintos en 25.993 filas; 1.455 salen en más de una fecha). Por eso reparto discos y no filas: el 80 % a train y el 20 % a test, con la misma proporción de discos que fallan. Ningún disco está en los dos conjuntos.
 
 Todas las decisiones de limpieza las tomé **solo con train**:
 
 - **Missings:** cada fabricante mide los atributos SMART que quiere. Elimino los que tienen más del 50 % de huecos en train (183, 184, 187, 188, 189, 190, 241 y 242). Por ejemplo, el 187 y el 188 solo los mide Seagate; rellenarlos sería inventar datos de marcas que no los miden.
-- **Feature engineering:** fabricante (sacado del modelo del disco), capacidad en TB, «disco nuevo» (sin lectura de hace 30 días) y **31 tendencias**: cuánto ha subido cada contador en 7, 14 y 30 días. Un contador de errores que crece dice más que su valor del día.
-- A test y a abril les aplico exactamente las mismas transformaciones, sin aprender nada de sus datos.
+- **Feature engineering:** fabricante (sacado del modelo del disco), capacidad en TB, «disco nuevo» (sin lectura de hace 30 días) y **31 tendencias**: cuánto ha subido cada contador en 7, 14 y 30 días. Un disco con 10 sectores dañados que lleva meses igual es menos preocupante que uno que tenía 0 hace una semana: lo que avisa del fallo es que el daño crezca.
+- A test (el 20 % de los discos, separado al principio) y a abril (la prueba final, un mes posterior) les aplico exactamente las mismas transformaciones, ya decididas con train: no uso sus datos para decidir nada.
 
 Lo más relevante del análisis exploratorio:
 
@@ -57,13 +55,13 @@ Lo más relevante del análisis exploratorio:
 - **Pearson y Spearman cuentan cosas distintas** con estos contadores tan asimétricos. Los atributos 192 y 193 dan 0,999 con Pearson y 0,11 con Spearman: el primero se deja arrastrar por unos pocos valores extremos. Ningún par de variables pasa de 0,9 con Spearman.
 - **El fabricante está relacionado con el fallo** (chi², p < 0,001): HGST falla un 20 % y WDC un 6,5 %. Pero correlación no es causalidad: los HGST son los discos más viejos de la flota.
 
-Preparé tres conjuntos de variables para compararlos: todas (46), sin las poco útiles (28) y un conjunto reducido sin redundantes (15).
+Preparé tres conjuntos de variables para comparar después cuál funciona mejor: todas las candidatas (46), sin las que casi nunca cambian o apenas distinguen a los discos que fallan (28) y un conjunto reducido que además quita las que repiten información de otra (15). En la validación cruzada empataron, así que me quedé con el de 15: igual de bueno y más sencillo.
 
 ## 5. Modelado
 
 ### Preprocesado
 
-Todo va dentro de un `Pipeline` con `ColumnTransformer`: mediana para los huecos, log(1 + x) en las variables muy asimétricas, escalado solo para los modelos que lo necesitan (regresión logística, KNN y SVM) y One-Hot para el fabricante y el centro de datos, que son categóricas sin orden. Al estar dentro del pipeline, la mediana y el escalado se calculan solo con la parte de entrenamiento de cada pliegue.
+Todo va dentro de un `Pipeline` con `ColumnTransformer`: la mediana en los valores faltantes, log(1 + x) en las variables muy asimétricas, escalado solo para los modelos que lo necesitan (regresión logística, KNN y SVM) y One-Hot para el fabricante y el centro de datos, que son categóricas sin orden. Al estar dentro del pipeline, la mediana y el escalado se calculan solo con la parte de entrenamiento de cada pliegue.
 
 ### Validación
 
@@ -92,11 +90,11 @@ Probé ocho modelos supervisados y uno combinado con PCA, todos con los mismos p
 
 La variación entre pliegues (±0,04) es mayor que las diferencias entre los primeros, pero mide sobre todo que unos pliegues son más difíciles que otros para todos los modelos. Por eso los comparé **pliegue a pliegue con un t-test pareado**. Random Forest supera a la regresión logística en 4 de 5 pliegues (p = 0,04) y empata con LightGBM (p = 0,31).
 
-**Elegí Random Forest:** rinde igual que el mejor, tiene mejor precisión, pocos hiperparámetros y es más fácil de explicar que un boosting. Con él, los tres conjuntos de variables quedan a menos de 0,01 entre sí, así que me quedo con el **reducido (15 variables)**.
+**Elegí Random Forest.** Rinde igual que LightGBM y, siguiendo el principio de parsimonia, a igual rendimiento elijo el más simple: tiene mejor precisión, pocos hiperparámetros y es más fácil de explicar que un boosting. Con él, los tres conjuntos de variables quedan a menos de 0,01 entre sí, así que me quedo con el **reducido (15 variables)**.
 
 ### Ajuste de hiperparámetros
 
-`GridSearchCV` con tres métricas a la vez (PR-AUC, recall y precisión), `refit` por PR-AUC y nota de entrenamiento para vigilar el sobreajuste. Gana el modelo con **300 árboles, profundidad máxima 12, al menos 5 discos por hoja y sin pesos de clase**: PR-AUC 0,725 en validación cruzada (0,85 en entrenamiento). Sin límite de profundidad, el entrenamiento sube a 0,92 y la validación no mejora.
+Ajusto los hiperparámetros con `GridSearchCV`, evaluando tres métricas a la vez (PR-AUC, recall y precisión) y seleccionando por PR-AUC (`refit`). También registro la puntuación en entrenamiento para vigilar el sobreajuste. La mejor combinación es un Random Forest de 300 árboles, con profundidad máxima 12, al menos 5 muestras por hoja y sin pesos de clase: PR-AUC de 0,725 en validación cruzada (0,85 en entrenamiento). Sin límite de profundidad, la puntuación en entrenamiento sube a 0,92, pero la de validación baja ligeramente (0,718), señal de sobreajuste.
 
 ### Desbalanceo
 
@@ -104,7 +102,7 @@ Comparé cuatro opciones: no hacer nada, `class_weight`, SMOTE y undersampling (
 
 ### ¿Hacían falta más filas?
 
-La curva de aprendizaje sube de 0,692 con 3.300 filas a 0,726 con 16.600. Más filas sí ayudan, y por eso pasé de una primera versión de 5.000 filas a unas 26.000.
+Elegí 9 fechas semanales para reunir el mayor número posible de fallos del trimestre (2.764 filas que fallan). La curva de aprendizaje lo confirma: sube de 0,692 con 3.300 filas a 0,726 con 16.600, así que más datos sí mejoran el modelo.
 
 ### No supervisado
 
@@ -128,20 +126,22 @@ Después evalué **una sola vez en test** (5.163 filas de discos que el modelo n
 
 La PR-AUC en test coincide con la de validación cruzada, así que la validación agrupada estimaba bien. Los intervalos son de bootstrap (1.000 remuestreos), e incluso en su peor extremo el modelo supera a la regla del técnico. En abril, un mes posterior con discos nuevos, el resultado es igual o mejor: **el modelo generaliza al futuro**.
 
-**¿En qué se fija?** Según la permutation importance en test, lo que más pesa son los sectores pendientes (SMART 197), cuánto han subido los sectores reasignados en el último mes y su valor actual (SMART 5). Tiene sentido físico: la superficie del disco se va dañando antes del fallo. Que una variable sea importante no la convierte en causa.
+**¿En qué se fija?** Según la permutation importance en test, las variables más importantes son los sectores pendientes (SMART 197), el aumento de los sectores reasignados en los últimos 30 días y su valor actual (SMART 5). Tiene sentido físico: la superficie del disco se va dañando antes del fallo. Que una variable sea importante no la convierte en causa.
 
-**¿Dónde falla?** El 89 % de los fallos que se escapan no tenía ninguna señal en los contadores de sectores: el disco murió de golpe. Ningún modelo con estos datos puede verlos; para eso están el RAID y las copias de seguridad. Por fabricante, acierta más en HGST (91 %) y menos en Toshiba (62 %).
+**¿Dónde falla?** El 89 % de los fallos no detectados (falsos negativos) no mostraba ninguna señal en los contadores de sectores: son fallos repentinos que ningún modelo basado en estos datos puede anticipar; para ellos siguen siendo necesarios el RAID y las copias de seguridad. Por fabricante, acierta más en HGST (91 %) y menos en Toshiba (62 %).
 
 ## 7. Valor para el negocio
 
-Con costes supuestos (5.000 € por fallo sorpresa, 300 € por cambio planificado y 50 € por falsa alarma) y la proporción real de fallos, esto es lo que ocurre en un mes en una flota como la de Backblaze, con 340.000 discos:
+En lugar de un ROI completo, que necesitaría el coste de implantación, calculo el ahorro neto: los costes de avería que se evitan menos lo que cuesta verificar las falsas alarmas.
+
+Con costes supuestos (5.000 € por fallo sorpresa, 300 € por cambio planificado y 50 € por falsa alarma, que es verificar con un diagnóstico un disco marcado que resulta estar sano; solo se cambia si se confirma) y la proporción real de fallos, esto es lo que ocurre en un mes en una flota como la de Backblaze, con 340.000 discos:
 
 | Paso | En un mes | Dinero |
 |---|---|---|
 | Discos que van a fallar | unos **306** | — |
 | Fallos que el modelo anticipa (55 %) | unos **168** | — |
 | Coste evitado: cada uno se cambia por 300 € en vez de costar 5.000 € | 168 × 4.700 € | **+ 789.000 €** |
-| Falsas alarmas: discos sanos que se revisan sin necesidad | unos **3.370** | 3.370 × 50 € = **− 169.000 €** |
+| Falsas alarmas: discos sanos que se verifican sin necesidad | unos **3.370** | 3.370 × 50 € = **− 169.000 €** |
 | **Ahorro neto** | | **≈ 620.000 € al mes · 7,4 M€ al año** |
 
 ¿Y si un fallo por sorpresa cuesta más o menos? El ahorro cambia mucho:
@@ -166,8 +166,8 @@ La **app de Streamlit** acerca el modelo a un usuario no técnico. Se sube un CS
 **Limitaciones**
 
 - Los fallos repentinos, sin señal previa, no se pueden predecir con datos SMART.
-- La muestra tiene un 11 % de fallos y la flota real un 0,09 %. En producción habría más falsas alarmas por cada acierto; por eso el ROI se calcula con la proporción real.
-- Los costes del ROI son supuestos, no datos de Backblaze.
+- La muestra tiene un 11 % de fallos y la flota real un 0,09 %. En producción habría más falsas alarmas por cada acierto; por eso el ahorro neto se calcula con la proporción real.
+- Los costes usados para calcular el ahorro son supuestos, no datos de Backblaze.
 - El periodo es corto (enero y febrero para entrenar, abril para la prueba final), y el rendimiento cambia según el fabricante.
 - La lista de variables asimétricas y el conjunto reducido se eligieron con todo train y no dentro de cada pliegue. El efecto es mínimo, pero lo dejo anotado.
 

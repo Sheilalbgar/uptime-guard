@@ -14,7 +14,7 @@ Modelo de Machine Learning que estima, para cada disco duro de un centro de dato
 
 \* Avisar si el disco tiene algún sector dañado (SMART 5, 197 o 198 mayor que 0), medido en train.
 
-Con un coste de 5.000 € por fallo sorpresa, el modelo ahorra unos **1.800 € al mes por cada 1.000 discos**: en una flota como la de Backblaze (340.000 discos), unos **7,4 M€ al año**. Compensa a partir de unos 1.300 € por fallo.
+Con costes supuestos de 5.000 € por fallo sorpresa, 300 € por cambio planificado y 50 € por verificar una falsa alarma, el ahorro neto es de unos 1.800 € al mes por cada 1.000 discos: en una flota como la de Backblaze (340.000 discos), unos 7,4 M€ al año. Compensa a partir de unos 1.300 € por fallo sorpresa.
 
 ## Objetivo
 
@@ -22,7 +22,7 @@ Que el equipo de operaciones sepa qué discos tienen una probabilidad alta de fa
 
 - **Variable objetivo:** `falla_30d` (1 = el disco falla en los próximos 30 días, 0 = no falla).
 - **Tipo de problema:** clasificación binaria con clases desbalanceadas (11 % de fallos en la muestra).
-- **Métrica:** PR-AUC para comparar modelos; recall para el umbral de vigilar (no dejar escapar fallos) y precisión para el de sustituir (no cambiar discos sanos). La accuracy no sirve: decir siempre «sano» acierta el 89 %.
+- **Métrica:** PR-AUC para comparar modelos; recall para el umbral de vigilar (detectar el máximo de fallos) y precisión para el de sustituir (no cambiar discos sanos). La accuracy no sirve: decir siempre «sano» acierta el 89 %.
 
 ## Datos
 
@@ -42,7 +42,7 @@ Los zips originales (más de 3 GB) no están en el repositorio. Se descargan de 
 3. **Feature engineering:** fabricante, capacidad en TB, disco nuevo y 31 tendencias (cuánto ha subido cada contador en 7, 14 y 30 días).
 4. **Validación cruzada agrupada por disco:** `StratifiedGroupKFold` con 5 pliegues.
 5. **Modelos:** regresión logística L1, KNN, SVM, árbol de decisión, Random Forest, XGBoost, LightGBM, CatBoost y PCA + Random Forest, todos con `Pipeline` + `ColumnTransformer`. No supervisado: PCA y KMeans.
-6. **Elección:** Random Forest. Empata con LightGBM (t-test pareado por pliegue, p = 0,31) y supera a la regresión logística (p = 0,04); es más sencillo de ajustar y de explicar.
+6. **Elección:** Random Forest. Empata con LightGBM (t-test pareado por pliegue, p = 0,31) y supera a la regresión logística (p = 0,04); por el principio de parsimonia, elijo el más simple de ajustar y de explicar.
 7. **GridSearchCV multimétrica:** 300 árboles, `max_depth` 12, `min_samples_leaf` 5 y sin pesos de clase. PR-AUC 0,725 en validación cruzada.
 8. **Desbalanceo:** probé `class_weight`, SMOTE y undersampling. Los tres bajan la PR-AUC, así que lo trato con el umbral de decisión.
 9. **Umbrales con validación cruzada (sin tocar test):** vigilar = 0,20 (detecta al menos el 70 % de los fallos); sustituir = 0,55 (al menos el 85 % de alarmas reales).
@@ -52,15 +52,15 @@ Los zips originales (más de 3 GB) no están en el repositorio. Se descargan de 
 
 ## Qué mira el modelo
 
-Lo que más pesa son los **sectores pendientes** (SMART 197), cuánto han subido los **sectores reasignados** en el último mes y su valor actual (SMART 5). La superficie del disco se va dañando antes del fallo.
+Las variables más importantes para el modelo son los **sectores pendientes** (SMART 197), el aumento de los **sectores reasignados** en los últimos 30 días y su valor actual (SMART 5). Las tres indican daño en la superficie del disco, que suele ir apareciendo antes del fallo.
 
 ![Permutation importance](docs/img/importancia_variables.png)
 
 ## Limitaciones
 
-- **Fallos sin aviso:** el 89 % de los fallos que se escapan no tenía ninguna señal en los contadores de sectores. El disco murió de golpe y ningún modelo con estos datos puede verlo; para eso están el RAID y las copias de seguridad.
-- **Muestra con más fallos que la realidad:** la muestra tiene un 11 % de fallos para que el modelo aprenda, pero en la flota real fallan unos 0,9 de cada 1.000 discos al mes. En producción habría más falsas alarmas por cada acierto. Por eso el ROI se calcula con la proporción real.
-- **Costes supuestos:** 5.000 € por fallo sorpresa, 300 € por cambio planificado y 50 € por falsa alarma. Los umbrales están en `models/config_modelo.json` para ajustarlos a los costes de cada empresa.
+- **Fallos sin aviso previo:** el 89 % de los fallos no detectados (falsos negativos) no mostraba ninguna señal en los contadores de sectores antes de fallar. Son fallos repentinos que ningún modelo basado en estos datos puede anticipar; para ellos siguen siendo necesarios el RAID y las copias de seguridad.
+- **Muestra con más fallos que la realidad:** la muestra tiene un 11 % de fallos para que el modelo aprenda, pero en la flota real fallan unos 0,9 de cada 1.000 discos al mes. En producción habría más falsas alarmas por cada acierto. Por eso el ahorro neto se calcula con la proporción real.
+- **Costes supuestos:** 5.000 € por fallo sorpresa, 300 € por cambio planificado y 50 € por verificar una falsa alarma. Los umbrales están en `models/config_modelo.json` para ajustarlos a los costes de cada empresa.
 - **Periodo corto:** enero-febrero de 2026 para entrenar y abril para la prueba final. El rendimiento cambia por fabricante: mejor en HGST (91 % de recall), peor en Toshiba (62 %).
 
 ## Instalación
@@ -76,6 +76,7 @@ pip install -r requirements.txt
 ## Ejecución
 
 - **Notebooks**, en orden: `01_Fuentes` (necesita los zips de Backblaze) → `02_LimpiezaEDA` → `03_Entrenamiento_Evaluacion`.
+  Antes de ejecutar `01_Fuentes`, descarga de la web de Backblaze los zips de Q4 2025, Q1 2026 y Q2 2026 y cambia `CARPETA_ZIPS`, en la primera celda de código, a la carpeta donde los guardes.
 - **Scripts**, desde la raíz del proyecto:
   ```
   python src/data_processing.py
