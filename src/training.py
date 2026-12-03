@@ -9,6 +9,7 @@ Reproduce lo que se decidió en el notebook 03_Entrenamiento_Evaluacion:
   min_samples_leaf 5, sin pesos de clase)
 - umbrales elegidos con validación cruzada agrupada por disco:
   vigilar = el más alto con recall >= 70 %; sustituir = el más bajo con precisión >= 85 %
+- guarda también la prevalencia de la muestra y la real, para recalibrar las probabilidades en la app
 
 Uso desde la raíz del proyecto:  python src/training.py
 """
@@ -27,6 +28,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import FunctionTransformer, OneHotEncoder
 
 TARGET = "falla_30d"
+PREVALENCIA_REAL = 0.899 / 1000          # fallos en 30 días por disco en la flota real (Backblaze, Q1 2026)
 MEJORES_PARAMETROS = {"n_estimators": 300, "max_depth": 12, "min_samples_leaf": 5, "class_weight": None}
 
 
@@ -77,7 +79,8 @@ def main():
     with open("models/final_model.pkl", "wb") as f:
         pickle.dump(pipeline, f)
     config = {"features_num": variables, "features_cat": features_cat,
-              "umbral_vigilar": vigilar, "umbral_sustituir": sustituir}
+              "umbral_vigilar": vigilar, "umbral_sustituir": sustituir,
+              "prevalencia_muestra": float(y.mean()), "prevalencia_real": PREVALENCIA_REAL}
     with open("models/config_modelo.json", "w") as f:
         json.dump(config, f, indent = 2)
     print("Modelo guardado en models/final_model.pkl y configuración en models/config_modelo.json")

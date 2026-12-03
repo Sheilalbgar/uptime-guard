@@ -21,5 +21,7 @@
     "datacenter"
   ],
   "umbral_vigilar": 0.2,
-  "umbral_sustituir": 0.55
+  "umbral_sustituir": 0.55,
+  "prevalencia_muestra": 0.10597302504816955,
+  "prevalencia_real": 0.0008990000000000001
 }

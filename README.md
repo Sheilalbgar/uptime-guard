@@ -12,8 +12,11 @@ Modelo de Machine Learning que asigna a cada disco duro de un centro de datos un
 | Alarmas de sustituir que son fallos reales (precisión) | 57 % | **86 %** (IC 95 %: 82-90 %) | **86 %** |
 | Fallos detectados (recall, umbral sustituir) | — | **55 %** (IC 95 %: 51-59 %) | — |
 | PR-AUC | — | **0,725** | 0,763 |
+| *A prevalencia real (0,9 fallos por 1.000 discos al mes):* | | | |
+| Alarmas de sustituir que serían fallos reales | — | **4,7 %** (IC 95 %: 3,6-6,5 %; 52 veces el azar) | **4,4 %** |
+| PR-AUC (azar = 0,0009) | — | **0,071** | **0,175** |
 
-\* Avisar si el disco tiene algún sector dañado (SMART 5, 197 o 198 mayor que 0), medido en train. Abril se evalúa sobre 4.402 filas (467 fallos). El 55 % es el que se usa en el cálculo del ahorro: solo se cambian los discos en rojo.
+\* Avisar si el disco tiene algún sector dañado (SMART 5, 197 o 198 mayor que 0), medido en train. Abril se evalúa sobre 4.402 filas (467 fallos). El 55 % es el que se usa en el cálculo del ahorro: solo se cambian los discos en rojo. Las dos últimas filas recalculan precisión y PR-AUC a la proporción real de fallos de una flota (la muestra tiene un 10,6 % para que el modelo aprenda): por cada 1.000 discos al mes, el umbral de sustituir da unas 10 alarmas, de las que 0,5 son fallos reales. Por eso «sustituir» significa «revisar primero»: está entre el 1 % de discos con más riesgo.
 
 Con costes supuestos de 5.000 € por fallo sorpresa, 300 € por cambio planificado y 50 € por verificar una falsa alarma, el ahorro neto es de unos 1.800 € al mes por cada 1.000 discos: en una flota como la de Backblaze (340.000 discos), unos 7,4 M€ al año. Compensa a partir de unos 1.300 € por fallo sorpresa.
 
@@ -60,7 +63,7 @@ Las variables más importantes para el modelo son los **sectores pendientes** (S
 ## Limitaciones
 
 - **Fallos sin aviso previo:** el 89 % de los fallos no detectados (falsos negativos) no mostraba ninguna señal en los contadores de sectores antes de fallar. Son fallos repentinos que ningún modelo basado en estos datos puede anticipar; para ellos siguen siendo necesarios el RAID y las copias de seguridad.
-- **Muestra con más fallos que la realidad:** la muestra tiene un 11 % de fallos para que el modelo aprenda, pero en la flota real fallan unos 0,9 de cada 1.000 discos al mes. En producción habría más falsas alarmas por cada acierto. Por eso el ahorro neto se calcula con la proporción real, y las salidas del modelo son una puntuación de riesgo (ordenan bien los discos), no una probabilidad real calibrada.
+- **Muestra con más fallos que la realidad:** la muestra tiene un 11 % de fallos para que el modelo aprenda, pero en la flota real fallan unos 0,9 de cada 1.000 discos al mes. En producción la precisión de sustituir baja del 86 % a un 5 % aproximadamente, aunque sigue siendo unas 50 veces mejor que el azar. Por eso el ahorro neto se calcula con la proporción real, y la app muestra, además de la puntuación de riesgo, la **probabilidad recalibrada a la flota real** (corrección por cambio de prevalencia; las probabilidades del modelo están bien calibradas en la muestra: media predicha 0,101 frente a 0,106 de fallos).
 - **Costes supuestos:** 5.000 € por fallo sorpresa, 300 € por cambio planificado y 50 € por verificar una falsa alarma. Los umbrales están en `models/config_modelo.json` para ajustarlos a los costes de cada empresa.
 - **Periodo corto:** enero-febrero de 2026 para entrenar y abril para la prueba final. El rendimiento cambia por fabricante: mejor en HGST (91 % de recall), peor en Toshiba (62 %).
 
@@ -114,9 +117,19 @@ uptime-guard/
 └── README.md
 ```
 
+## Mejoras tras la revisión técnica (v2.0)
+
+Después de la revisión del proyecto (versión entregada: [v1.0](https://github.com/Sheilalbgar/uptime-guard/releases/tag/v1.0)), apliqué estas mejoras, cada una en su issue y su pull request:
+
+- **Todos los modelos optimizados con `GridSearchCV`** antes de compararlos, no con parámetros fijos. Random Forest sigue siendo el elegido (#3).
+- **Métricas recalibradas a la prevalencia real** de una flota (0,9 fallos por 1.000 discos al mes), además de las de la muestra, y probabilidades recalibradas en la app (#5).
+- **La app calcula las variables con la misma función que el entrenamiento**, a partir de las lecturas SMART originales, y valida que los datos sean coherentes (#4).
+- **Rutas relativas** y carpeta `data/raw/zips/` para los datos originales (#2).
+- **`requirements.txt`** generado en un entorno virtual limpio, solo con las librerías del proyecto (#1).
+
 ## In short (English)
 
-Uptime Guard predicts which hard drives in a data center will fail within the next 30 days, using Backblaze Drive Stats (SMART data, Q1 2026). A Random Forest, validated with disk-grouped cross-validation, catches 71 % of failures at the "watch" threshold on the test set (76 % on an unseen month, April 2026), and 86 % of its "replace" alerts are real failures in both. A Streamlit app turns the risk scores into a traffic light for the operations team.
+Uptime Guard predicts which hard drives in a data center will fail within the next 30 days, using Backblaze Drive Stats (SMART data, Q1 2026). A Random Forest, validated with disk-grouped cross-validation, catches 71 % of failures at the "watch" threshold on the test set (76 % on an unseen month, April 2026), and 86 % of its "replace" alerts are real failures in both. At the real fleet failure rate (0.9 per 1,000 drives a month) that precision drops to about 5 %, still about 50 times better than chance; the app also shows the probability recalibrated to the real prevalence. A Streamlit app turns the risk scores into a traffic light for the operations team.
 
 ---
 
