@@ -74,27 +74,27 @@ Uso `StratifiedGroupKFold` con 5 pliegues: cada pliegue mantiene la proporción 
 
 ### Comparativa de modelos
 
-Probé ocho modelos supervisados y uno combinado con PCA, todos con los mismos pliegues:
+Probé ocho modelos supervisados y uno combinado con PCA, todos con los mismos pliegues y **cada uno con su propio `GridSearchCV`**: una rejilla pequeña por modelo (de 4 a 18 combinaciones), con el tratamiento del desbalanceo (`class_weight`, `scale_pos_weight` o `auto_class_weights`) como un hiperparámetro más. Así comparo la mejor versión de cada modelo y no una configuración elegida a mano.
 
-| Modelo | PR-AUC (CV) |
+| Modelo | PR-AUC (CV), mejor combinación |
 |---|---|
-| LightGBM | 0,706 |
-| **Random Forest** | **0,704** |
-| CatBoost | 0,696 |
-| PCA + Random Forest | 0,693 |
+| **Random Forest** | **0,725** |
+| CatBoost | 0,723 |
+| LightGBM | 0,719 |
+| XGBoost | 0,714 |
+| PCA + Random Forest | 0,712 |
+| Árbol de decisión | 0,680 |
 | Regresión logística L1 | 0,676 |
-| XGBoost | 0,657 |
-| KNN | 0,643 |
-| Árbol de decisión | 0,630 |
-| SVM | 0,545 |
+| KNN | 0,667 |
+| SVM | 0,654 |
 
-La variación entre pliegues (±0,04) es mayor que las diferencias entre los primeros, pero mide sobre todo que unos pliegues son más difíciles que otros para todos los modelos. Por eso los comparé **pliegue a pliegue con un t-test pareado**. Random Forest supera a la regresión logística en 4 de 5 pliegues (p = 0,04) y empata con LightGBM (p = 0,31).
+Ajustar cada modelo cambia la comparación: con parámetros fijos, XGBoost se quedaba en 0,657, el árbol en 0,630 y SVM en 0,545. La variación entre pliegues (±0,04) es mayor que las diferencias entre los primeros, pero mide sobre todo que unos pliegues son más difíciles que otros para todos los modelos. Por eso los comparé **pliegue a pliegue con un t-test pareado**. Random Forest supera a la regresión logística en los 5 pliegues (p = 0,003) y empata con CatBoost (p = 0,63) y LightGBM (p = 0,12).
 
-**Elegí Random Forest.** Rinde igual que LightGBM y, siguiendo el principio de parsimonia, a igual rendimiento elijo el más simple: tiene mejor precisión, pocos hiperparámetros y es más fácil de explicar que un boosting. Con él, los tres conjuntos de variables quedan a menos de 0,01 entre sí, así que me quedo con el **reducido (15 variables)**.
+**Elegí Random Forest.** Rinde igual que los mejores boosting y, siguiendo el principio de parsimonia, a igual rendimiento elijo el más simple: buena precisión, pocos hiperparámetros y más fácil de explicar. Con sus mejores hiperparámetros, los tres conjuntos de variables quedan a 0,01 como mucho entre sí (46 variables: 0,735; reducido: 0,725), menos que la variación entre pliegues, así que me quedo con el **reducido (15 variables)**.
 
 ### Ajuste de hiperparámetros
 
-Ajusto los hiperparámetros con `GridSearchCV`, evaluando tres métricas a la vez (PR-AUC, recall y precisión) y seleccionando por PR-AUC (`refit`). También registro la puntuación en entrenamiento para vigilar el sobreajuste. La mejor combinación es un Random Forest de 300 árboles, con profundidad máxima 12, al menos 5 muestras por hoja y sin pesos de clase: PR-AUC de 0,725 en validación cruzada (0,85 en entrenamiento). Sin límite de profundidad, la puntuación en entrenamiento sube a 0,92, pero la de validación baja ligeramente (0,718), señal de sobreajuste.
+Repito en detalle la búsqueda del modelo elegido con `GridSearchCV`, evaluando tres métricas a la vez (PR-AUC, recall y precisión) y seleccionando por PR-AUC (`refit`). También registro la puntuación en entrenamiento para vigilar el sobreajuste. La mejor combinación es un Random Forest de 300 árboles, con profundidad máxima 12, al menos 5 muestras por hoja y sin pesos de clase: PR-AUC de 0,725 en validación cruzada (0,85 en entrenamiento). Sin límite de profundidad, la puntuación en entrenamiento sube a 0,92, pero la de validación baja ligeramente (0,718), señal de sobreajuste.
 
 ### Desbalanceo
 

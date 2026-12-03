@@ -42,8 +42,8 @@ Los zips originales (más de 3 GB) no están en el repositorio. Se descargan de 
 2. **Limpieza decidida solo con train:** fuera los atributos SMART con más del 50 % de missings (solo los mide algún fabricante); medianas y escalado dentro del pipeline.
 3. **Feature engineering:** fabricante, capacidad en TB, disco nuevo y 31 tendencias (cuánto ha subido cada contador en 7, 14 y 30 días).
 4. **Validación cruzada agrupada por disco:** `StratifiedGroupKFold` con 5 pliegues.
-5. **Modelos:** regresión logística L1, KNN, SVM, árbol de decisión, Random Forest, XGBoost, LightGBM, CatBoost y PCA + Random Forest, todos con `Pipeline` + `ColumnTransformer`. No supervisado: PCA y KMeans.
-6. **Elección:** Random Forest. Empata con LightGBM (t-test pareado por pliegue, p = 0,31) y supera a la regresión logística (p = 0,04); por el principio de parsimonia, elijo el más simple de ajustar y de explicar.
+5. **Modelos:** regresión logística L1, KNN, SVM, árbol de decisión, Random Forest, XGBoost, LightGBM, CatBoost y PCA + Random Forest, todos con `Pipeline` + `ColumnTransformer` y **cada uno con su propio `GridSearchCV`** (rejilla pequeña, incluido el tratamiento del desbalanceo). No supervisado: PCA y KMeans.
+6. **Elección:** Random Forest (PR-AUC 0,725). Empata con CatBoost (0,723) y LightGBM (0,719) en el t-test pareado por pliegue (p = 0,63 y 0,12) y supera a la regresión logística (p = 0,003); por el principio de parsimonia, elijo el más simple de ajustar y de explicar.
 7. **GridSearchCV multimétrica:** 300 árboles, `max_depth` 12, `min_samples_leaf` 5 y sin pesos de clase. PR-AUC 0,725 en validación cruzada.
 8. **Desbalanceo:** probé `class_weight`, SMOTE y undersampling. Los tres bajan la PR-AUC, así que lo trato con el umbral de decisión.
 9. **Umbrales con validación cruzada (sin tocar test):** vigilar = 0,20 (detecta al menos el 70 % de los fallos); sustituir = 0,55 (al menos el 85 % de alarmas reales).
