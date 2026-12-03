@@ -30,6 +30,13 @@ def semaforo(riesgo):
     return "🟢 OK"
 
 
+def a_prevalencia_real(p):
+    """Corrección por cambio de prevalencia (notebook 03): de la muestra (10,6 % de fallos) a la flota real (0,09 %)."""
+    a = config["prevalencia_real"] / config["prevalencia_muestra"]
+    b = (1 - config["prevalencia_real"]) / (1 - config["prevalencia_muestra"])
+    return p * a / (p * a + (1 - p) * b)
+
+
 def predecir(discos):
     """Valida las lecturas y predice solo los discos con datos coherentes."""
     discos = discos.copy()
@@ -40,6 +47,7 @@ def predecir(discos):
     if validos.any():
         discos.loc[validos, "riesgo"] = modelo.predict_proba(discos.loc[validos, columnas])[:, 1]
         discos.loc[validos, "decision"] = discos.loc[validos, "riesgo"].apply(semaforo)
+    discos["prob_real_%"] = (a_prevalencia_real(discos["riesgo"]) * 100).round(2)
     return discos
 
 
@@ -63,7 +71,7 @@ with pestana_csv:
         col2.metric("🟠 Vigilar", (discos["decision"] == "🟠 Vigilar").sum())
         col3.metric("🟢 OK", (discos["decision"] == "🟢 OK").sum())
         col4.metric("⚪ Datos incoherentes", (discos["decision"] == "⚪ Datos incoherentes").sum())
-        st.dataframe(discos[["serial_number", "fabricante", "decision", "riesgo", "problemas"]]
+        st.dataframe(discos[["serial_number", "fabricante", "decision", "riesgo", "prob_real_%", "problemas"]]
                      .sort_values("riesgo", ascending = False), hide_index = True)
 
 # 3. Un disco: lecturas originales de hoy, hace 7 y hace 30 días
@@ -112,7 +120,10 @@ with pestana_disco:
         else:
             riesgo = disco["riesgo"].iloc[0]
             st.header(semaforo(riesgo))
-            st.metric("Puntuación de riesgo (fallo en 30 días)", str(round(riesgo * 100)) + " / 100")
-            st.caption("Puntuación de 0 a 100 para ordenar los discos por riesgo; no es una probabilidad real calibrada.")
+            m1, m2 = st.columns(2)
+            m1.metric("Puntuación de riesgo (para ordenar los discos)", str(round(riesgo * 100)) + " / 100")
+            m2.metric("Probabilidad de fallar en 30 días en una flota real", str(round(a_prevalencia_real(riesgo) * 100, 2)) + " %")
+            st.caption("La puntuación sale de una muestra con un 10,6 % de fallos. La probabilidad está recalibrada a una flota real, "
+                       "donde fallan unos 0,9 de cada 1.000 discos al mes (un disco medio: 0,09 %).")
             with st.expander("Variables que ha calculado la app"):
                 st.dataframe(disco[columnas].T.rename(columns = {0: "valor"}).astype(str))

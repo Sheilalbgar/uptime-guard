@@ -124,8 +124,12 @@ Después evalué **una sola vez en test** (5.163 filas de discos que el modelo n
 | Alarmas reales, umbral sustituir | 57 % | **86 %** (IC 95 %: 82-90 %) | **86 %** |
 | Fallos detectados, umbral sustituir | — | **55 %** (IC 95 %: 51-59 %) | — |
 | PR-AUC | — | 0,725 | 0,763 |
+| Alarmas reales de sustituir **a prevalencia real** | — | **4,7 %** | **4,4 %** |
+| PR-AUC **a prevalencia real** (azar = 0,0009) | — | **0,071** | **0,175** |
 
 Cada cifra corresponde a un umbral: el 71 % es el recall de vigilar, el 86 % la precisión de sustituir y el 55 % el recall de sustituir, que es el que uso en el cálculo del ahorro porque solo se cambian los discos en rojo. Los resultados de abril se calculan sobre las 4.402 filas tras la limpieza. La PR-AUC en test coincide con la de validación cruzada, así que la validación agrupada estimaba bien. Los intervalos son de bootstrap (1.000 remuestreos), e incluso en su peor extremo el modelo supera a la regla del técnico. En abril, un mes posterior con discos nuevos, el resultado es igual o mejor: **el modelo generaliza al futuro**.
+
+**¿Y en una flota real?** La muestra tiene un 10,6 % de fallos y una flota real un 0,09 %. Eso no cambia el recall ni la tasa de falsas alarmas, pero sí la precisión y el PR-AUC, así que los recalculo a la prevalencia real (precisión = recall · π / (recall · π + tasa de falsas alarmas · (1 − π)); PR-AUC con los discos sanos ponderados). Con el umbral de sustituir, la precisión pasa del 86 % al **4,7 %** en test (4,4 % en abril): por cada 1.000 discos al mes saltan unas 10 alarmas y unos 0,5 son fallos reales. Sigue siendo unas 50 veces mejor que el azar. También recalibro las probabilidades con la corrección por cambio de prevalencia (Elkan, 2001; Saerens et al., 2002). Es válida porque el modelo está bien calibrado en la muestra (probabilidad media 0,101 frente a 0,106 de fallos); en abril, la probabilidad media recalibrada sale 0,0008, casi igual que la real (0,0009). El umbral de sustituir equivale a un 0,9 % de probabilidad real de fallar en 30 días, unas 10 veces la de un disco medio. **Conclusión:** «sustituir» significa «revisar primero», no «va a fallar seguro»; por eso el ahorro cuenta un coste por revisar cada alarma.
 
 **¿En qué se fija?** Según la permutation importance en test, las variables más importantes son los sectores pendientes (SMART 197), el aumento de los sectores reasignados en los últimos 30 días y su valor actual (SMART 5). Tiene sentido físico: la superficie del disco se va dañando antes del fallo. Que una variable sea importante no la convierte en causa.
 
@@ -167,7 +171,7 @@ La **app de Streamlit** acerca el modelo a un usuario no técnico. Se sube un CS
 **Limitaciones**
 
 - Los fallos repentinos, sin señal previa, no se pueden predecir con datos SMART.
-- La muestra tiene un 11 % de fallos y la flota real un 0,09 %. En producción habría más falsas alarmas por cada acierto; por eso el ahorro neto se calcula con la proporción real. Por el mismo motivo, las salidas del modelo son una puntuación de riesgo que ordena bien los discos, no una probabilidad real de fallo en la flota.
+- La muestra tiene un 11 % de fallos y la flota real un 0,09 %. En producción la precisión de sustituir baja a un 5 % aproximadamente (sección 6); por eso el ahorro neto se calcula con la proporción real y la app muestra la probabilidad recalibrada. La corrección por prevalencia supone que la proporción real (0,9 por 1.000 al mes) es estable; si cambia, basta con actualizarla en `models/config_modelo.json`.
 - Los costes usados para calcular el ahorro son supuestos, no datos de Backblaze.
 - El periodo es corto (enero y febrero para entrenar, abril para la prueba final), y el rendimiento cambia según el fabricante.
 - La lista de variables asimétricas y el conjunto reducido se eligieron con todo train y no dentro de cada pliegue. El efecto es mínimo, pero lo dejo anotado.
@@ -176,7 +180,7 @@ La **app de Streamlit** acerca el modelo a un usuario no técnico. Se sube un CS
 
 - Probar en mayo y junio de 2026 para seguir el rendimiento mes a mes.
 - Añadir variables de temperatura y carga de trabajo, si el centro de datos las tiene.
-- Calibrar las puntuaciones con la proporción real de fallos para convertirlas en probabilidades reales.
+- Validar la calibración con una muestra aleatoria de la flota completa (sin submuestrear los sanos).
 - Ajustar los umbrales con los costes reales de la empresa y reentrenar cada trimestre con los datos nuevos que publica Backblaze.
 
 ## 9. Referencias
@@ -186,5 +190,7 @@ La **app de Streamlit** acerca el modelo a un usuario no técnico. Se sube un CS
 - Pedregosa, F. et al. (2011). *Scikit-learn: Machine Learning in Python*. Journal of Machine Learning Research, 12, 2825-2830. Documentación: https://scikit-learn.org (3.4 *Metrics and scoring*).
 - Lemaître, G., Nogueira, F. y Aridas, C. K. (2017). *Imbalanced-learn: A Python Toolbox to Tackle the Curse of Imbalanced Datasets in Machine Learning*. Journal of Machine Learning Research, 18(17), 1-5.
 - Ke, G. et al. (2017). *LightGBM: A Highly Efficient Gradient Boosting Decision Tree*. NeurIPS.
+- Elkan, C. (2001). *The Foundations of Cost-Sensitive Learning*. IJCAI.
+- Saerens, M., Latinne, P. y Decaestecker, C. (2002). *Adjusting the Outputs of a Classifier to New a Priori Probabilities: A Simple Procedure*. Neural Computation, 14(1), 21-41.
 - Streamlit. Documentación: https://docs.streamlit.io
 - Funciones de visualización del curso (`bootcampviztools.py`).
