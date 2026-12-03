@@ -3,3 +3,9 @@ __pycache__/
 .ipynb_checkpoints/
 catboost_info/
 *.zip
+# Entorno virtual
+.venv/
+
+# Versión personal de la presentación (no forma parte del proyecto)
+presentacion_clase.pptx
+docs/presentacion_clase.pptx
