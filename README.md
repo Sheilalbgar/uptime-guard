@@ -77,7 +77,7 @@ pip install -r requirements.txt
 ## Ejecución
 
 - **Notebooks**, en orden: `01_Fuentes` (necesita los zips de Backblaze) → `02_LimpiezaEDA` → `03_Entrenamiento_Evaluacion`.
-  Antes de ejecutar `01_Fuentes`, descarga de la web de Backblaze los zips de Q4 2025, Q1 2026 y Q2 2026 y cambia `CARPETA_ZIPS`, en la primera celda de código, a la carpeta donde los guardes.
+  Antes de ejecutar `01_Fuentes`, descarga de la web de Backblaze los zips de Q4 2025, Q1 2026 y Q2 2026 y guárdalos en la carpeta `data/raw/zips/` del proyecto (la ruta ya está configurada en el notebook y los zips no se suben a GitHub).
 - **Scripts**, desde la raíz del proyecto:
   ```
   python src/data_processing.py
