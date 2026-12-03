@@ -89,6 +89,7 @@ pip install -r requirements.txt
   streamlit run app_streamlit/app.py
   ```
   Tiene dos pestañas: subir un CSV con varios discos (o usar el de ejemplo) y revisar un disco con un formulario.
+  En las dos se introducen las **lecturas SMART originales** (hoy, hace 7 y hace 30 días). La app calcula las tendencias con la **misma función que el entrenamiento** (`crear_variables` / `calcular_tendencias` en `src/data_processing.py`) y comprueba que las lecturas sean posibles (por ejemplo, un contador acumulado como los sectores reasignados no puede bajar). Los discos con datos incoherentes no se predicen y se marcan como tales.
   Vídeo de la demo (1 minuto): [docs/demo_app.mp4](docs/demo_app.mp4)
 
 ## Estructura

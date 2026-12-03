@@ -6,6 +6,7 @@ Reproduce el notebook 02_LimpiezaEDA:
 1. Split por disco (80/20, estratificado por "el disco falla alguna vez", semilla 42).
 2. Missings calculados solo con train: fuera los atributos SMART con más del 50 %.
 3. limpiar(): la misma limpieza y feature engineering para train, test y abril.
+   El feature engineering está en crear_variables() / calcular_tendencias(), que usa también la app.
 
 La extracción desde los zips de Backblaze está en el notebook 01_Fuentes (necesita los zips, más de 3 GB).
 
@@ -68,6 +69,68 @@ def poner_fabricante(modelo):
     return marca
 
 
+def calcular_tendencias(df):
+    """
+    Feature engineering de las lecturas SMART: cuánto ha subido cada contador en 30, 7 y 14 días y si el disco es nuevo.
+    Es la misma función para entrenar (limpiar) y para la app: así nunca se calculan las variables de dos formas distintas.
+    Solo usa las columnas que existan (la app pide únicamente las lecturas que necesita el modelo).
+    """
+    df = df.copy()
+    hace30 = [c for c in ["smart_" + str(n) + "_raw_hace30" for n in SMART_USAR] if c in df.columns]
+    df["disco_nuevo"] = df[hace30].isna().all(axis = 1).astype(int)          # sin ninguna lectura de hace 30 días
+    for n in SMART_DELTA:
+        hoy = "smart_" + str(n) + "_raw"
+        if hoy in df.columns and hoy + "_hace30" in df.columns:
+            df["delta_" + str(n)] = (df[hoy] - df[hoy + "_hace30"].fillna(df[hoy])).clip(lower = 0)
+    for d in [7, 14]:
+        for n in SMART_DELTA_CORTO:
+            hoy = "smart_" + str(n) + "_raw"
+            if hoy in df.columns and hoy + "_hace" + str(d) in df.columns:
+                df["delta" + str(d) + "_" + str(n)] = (df[hoy] - df[hoy + "_hace" + str(d)].fillna(df[hoy])).clip(lower = 0)
+    return df
+
+
+def crear_variables(df):
+    """Fabricante, capacidad en TB y tendencias, a partir de las columnas originales de Backblaze."""
+    df = df.copy()
+    df["fabricante"] = df["model"].apply(poner_fabricante)
+    df["capacidad_tb"] = df["capacity_bytes"] / 1e12
+    return calcular_tendencias(df)
+
+
+# Contadores acumulados: nunca pueden bajar con el tiempo (sí puede bajar smart_197, los sectores pendientes,
+# cuando el disco los reasigna; en ese caso la tendencia vale 0, igual que en el entrenamiento)
+ACUMULADOS = {5: "sectores reasignados (SMART 5)", 9: "horas encendido (SMART 9)",
+              12: "veces encendido (SMART 12)", 193: "ciclos de carga del cabezal (SMART 193)"}
+
+
+def validar_lecturas(df):
+    """
+    Comprueba que las lecturas de cada disco son posibles. Devuelve una lista con un texto por disco:
+    vacío si el disco está bien, o los problemas encontrados (la app no predice esos discos).
+    """
+    problemas = []
+    for _, fila in df.iterrows():
+        avisos = []
+        smart = [c for c in df.columns if c.startswith("smart_") and "_raw" in c]
+        if fila[smart].isna().all():
+            avisos.append("no tiene ninguna lectura SMART")
+        if (fila[smart].dropna() < 0).any():
+            avisos.append("hay lecturas negativas")
+        for n, nombre in ACUMULADOS.items():
+            col = "smart_" + str(n) + "_raw"
+            orden = [c for c in [col + "_hace30", col + "_hace14", col + "_hace7", col] if c in df.columns and pd.notna(fila[c])]
+            valores = [fila[c] for c in orden]
+            if any(antes > despues for antes, despues in zip(valores, valores[1:])):
+                avisos.append(nombre + " no puede bajar con el tiempo")
+        if "smart_9_raw" in df.columns and pd.notna(fila["smart_9_raw"]) and fila["smart_9_raw"] > 24 * 365 * 15:
+            avisos.append("más de 15 años encendido")
+        if "capacidad_tb" in df.columns and not (0.1 <= fila["capacidad_tb"] <= 40):
+            avisos.append("capacidad fuera de rango (0,1 a 40 TB)")
+        problemas.append("; ".join(avisos))
+    return problemas
+
+
 def limpiar(df, smart_eliminar):
     """Limpieza y feature engineering. No aprende nada de los datos: sirve igual para train, test y abril."""
     df = df.copy()
@@ -80,19 +143,7 @@ def limpiar(df, smart_eliminar):
             if "smart_" + str(n) + sufijo in df.columns:
                 quitar.append("smart_" + str(n) + sufijo)
     df = df.drop(columns = quitar)
-
-    df["fabricante"] = df["model"].apply(poner_fabricante)
-    df["capacidad_tb"] = df["capacity_bytes"] / 1e12
-    hace30 = ["smart_" + str(n) + "_raw_hace30" for n in SMART_USAR]
-    df["disco_nuevo"] = df[hace30].isna().all(axis = 1).astype(int)
-    for n in SMART_DELTA:
-        hoy = "smart_" + str(n) + "_raw"
-        df["delta_" + str(n)] = (df[hoy] - df[hoy + "_hace30"].fillna(df[hoy])).clip(lower = 0)
-    for d in [7, 14]:
-        for n in SMART_DELTA_CORTO:
-            hoy = "smart_" + str(n) + "_raw"
-            df["delta" + str(d) + "_" + str(n)] = (df[hoy] - df[hoy + "_hace" + str(d)].fillna(df[hoy])).clip(lower = 0)
-    return df
+    return crear_variables(df)
 
 
 def main():

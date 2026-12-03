@@ -160,7 +160,7 @@ El ahorro no está en el hardware (un disco nuevo cuesta unos 300 €), sino en 
 
 Compensa a partir de unos 1.300 € por fallo, y cuanto más caro es un fallo, más rentable resulta. Como el coste real cambia de una empresa a otra, los umbrales están en `models/config_modelo.json` y se pueden ajustar sin reentrenar.
 
-La **app de Streamlit** acerca el modelo a un usuario no técnico. Se sube un CSV con varios discos y devuelve el semáforo de cada uno, o se revisa un disco concreto con un formulario.
+La **app de Streamlit** acerca el modelo a un usuario no técnico. Se sube un CSV con varios discos y devuelve el semáforo de cada uno, o se revisa un disco concreto con un formulario. En los dos casos se introducen las lecturas SMART originales (hoy, hace 7 y hace 30 días) y la app calcula las variables con la misma función que el entrenamiento, para no construir filas que el modelo nunca ha visto. Antes de predecir, valida que las lecturas sean posibles: los contadores acumulados (sectores reasignados, horas, encendidos, ciclos del cabezal) no pueden bajar con el tiempo. En abril, solo 23 de 4.411 discos (0,5 %) no pasan la validación: 15 con un contador que baja (normalmente porque se ha reiniciado) y 8 sin ninguna lectura.
 
 ## 8. Limitaciones y próximos pasos
 
