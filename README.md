@@ -4,6 +4,8 @@ Modelo de Machine Learning que asigna a cada disco duro de un centro de datos un
 
 ![App de Streamlit: semáforo con el CSV de ejemplo](docs/img/app_csv.png)
 
+**En producción:** este modelo está desplegado como API REST en un proyecto en equipo, [uptime-guard-api](https://github.com/Sheilalbgar/uptime-guard-api) (Flask, Render y tests automáticos con GitHub Actions).
+
 ## Resultados en una línea
 
 | | Regla de un técnico* | **Uptime Guard** (test) | **Uptime Guard** (abril, mes nunca visto) |
@@ -129,7 +131,7 @@ Después de la revisión del proyecto (versión entregada: [v1.0](https://github
 
 ## In short (English)
 
-Uptime Guard predicts which hard drives in a data center will fail within the next 30 days, using Backblaze Drive Stats (SMART data, Q1 2026). A Random Forest, validated with disk-grouped cross-validation, catches 71 % of failures at the "watch" threshold on the test set (76 % on an unseen month, April 2026), and 86 % of its "replace" alerts are real failures in both. At the real fleet failure rate (0.9 per 1,000 drives a month) that precision drops to about 5 %, still about 50 times better than chance; the app also shows the probability recalibrated to the real prevalence. A Streamlit app turns the risk scores into a traffic light for the operations team.
+Uptime Guard predicts which hard drives in a data center will fail within the next 30 days, using Backblaze Drive Stats (SMART data, Q1 2026). A Random Forest, validated with disk-grouped cross-validation, catches 71 % of failures at the "watch" threshold on the test set (76 % on an unseen month, April 2026), and 86 % of its "replace" alerts are real failures in both. At the real fleet failure rate (0.9 per 1,000 drives a month) that precision drops to about 5 %, still about 50 times better than chance; the app also shows the probability recalibrated to the real prevalence. A Streamlit app turns the risk scores into a traffic light for the operations team. The model is also served as a REST API in a team project: [uptime-guard-api](https://github.com/Sheilalbgar/uptime-guard-api) (Flask, Render, GitHub Actions).
 
 ---
 
